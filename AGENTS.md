@@ -1,9 +1,9 @@
 # AGENTS.md — MAMUT Math (constitución operativa del repo)
 
-> La configuración global (`~/.config/opencode/`) define quiénes son los agentes,
-> modelos, providers, MCPs y permisos. Este archivo define únicamente las reglas
-> operativas específicas de MAMUT Math dentro de este proyecto. En caso de
-> conflicto, la configuración global es fuente de verdad para identidad/permisos.
+> Este archivo define las reglas operativas de MAMUT Math. El runtime activo
+> de T3/Codex y las instrucciones explícitas del usuario determinan identidad,
+> modelos, herramientas y permisos. Comprobar las capacidades reales de la sesión;
+> no asumir que la configuración histórica de OpenCode está activa.
 
 ## 1. Purpose
 
@@ -29,6 +29,9 @@ No es una librería científica general.
 - Dependencias HARD deben estar `Done`.
 - El execution snapshot de un ticket queda congelado al iniciarse.
 - No inventar tickets ni adelantar releases.
+- Registrar cambios autorizados de alcance o workflow mediante addenda; conservar
+  los snapshots y resultados anteriores. Una política nueva no convierte un FAIL
+  previo en PASS ni elimina sus hallazgos.
 
 ## 3. Ownership
 
@@ -75,18 +78,67 @@ MAMUT Math NO posee:
 - Un ticket por executor/worktree.
 - Implementers no hacen commit/push/merge.
 - El primary controla integración y cierre.
-- Máximo 1 fix + 1 re-review; después `HUMAN_DECISION_REQUIRED`.
+- El primary puede realizar los cambios operativos pedidos directamente por el
+  usuario, como este archivo, en la rama aislada autorizada y en un commit
+  separado, sin inventar un ticket artificial.
+- Preservar cambios ajenos y el root original dirty. No ejecutar
+  reset/clean/stash/prune/rebase/force ni descartar trabajo como parte de la
+  recuperación de una tarea.
+
+### Correcciones y revisión
+
+- Un FAIL impide aceptar o integrar ese candidato. El primary continúa las
+  correcciones y verificaciones necesarias dentro del alcance ya autorizado;
+  no existe un máximo fijo de intentos que obligue a pedir permiso nuevamente.
+- Cada corrección debe responder a hallazgos concretos, conservar el caso que
+  falla y volver a ejecutar los checks pertinentes. Congelar patch y hashes de
+  fuente de cada candidato revisado; distinguir ejecuciones nuevas de evidencia
+  anterior. No alterar expectativas, oráculos o umbrales para fabricar PASS.
+- Mantener revisión independiente del autor. `MATH_VERIFY=ON` exige verificación
+  numérica independiente y los gates L3 aplicables sobre el candidato corregido.
+  Ni el primary ni un subagente pueden autoaprobar código por haberlo escrito.
+- Conservar el historial de rondas, errores y límites. Una respuesta sin cambios
+  ni verificaciones nuevas no es progreso. Si un executor se estanca, el primary
+  diagnostica la causa, reduce el trabajo o reasigna dentro del routing autorizado;
+  no repite delegaciones idénticas sin analizar el fallo.
+- `HUMAN_DECISION_REQUIRED` se usa cuando hace falta una decisión real del usuario:
+  ampliar scope/acceptance, cambiar compatibilidad o política matemática aprobada,
+  autorizar una acción reservada, o resolver un dato/acceso externo indispensable.
+  No se activa por el número de correcciones ni por una etiqueta del subagente.
+- Antes de una nueva ronda, registrar la política y el base/candidato reales que
+  la rigen. Los contratos históricos conservan su significado; un cambio explícito
+  del usuario puede sustituir su límite operativo sin reescribirlos.
+
+### Delegación T3
+
+- Descubrir providers/modelos con `orchestrator_capabilities` antes de asignar.
+  Para código que necesita checkout propio, usar `delegate_task` con
+  `isolation: "worktree"`, partiendo del commit local del primary; los cambios
+  sin commit no se copian. Confirmar HEAD/branch/scope antes de escribir.
+- Guardar `taskId`, `clientRequestId`, modelo y recibo. Usar `task_status` para
+  leer resultados y `task_cancel` cuando sea necesario. Las tareas asíncronas
+  notifican al primary; no crear watchers ni bucles de polling.
+- Cada review/re-review es una nueva `delegate_task` con el brief original,
+  hallazgos, respuestas y objeciones pendientes. No usar `t3_thread_send` al
+  `childThreadId` como continuación de revisión ni crear threads top-level para
+  sustituir subagentes.
+- Reviews de solo lectura pueden usar checkout compartido con infraestructura
+  externa, sin editar fuentes, fixtures, Git ni governance. Serializar ownership
+  compartido, contratos, manifiestos, lockfiles e integración. Máximo cinco
+  executors activos incluyendo el primary.
 
 ## 6. Model routing
 
-- `mamut-math-implementer` / DeepSeek V4.1 Flash: implementación Rust,
-  debugging, tests y refactors normales.
-- `mamut-math-repo-engineer` / Muse Spark 1.3: arquitectura repo-wide,
-  crates, traits, API pública, SDK/CLI/WASM y refactors cross-crate.
-- `mamut-math-verifier` / GLM-5.3 Flash: verificación matemática/numérica
-  independiente.
-- `mamut-math-reviewer` / GPT-6 Luna: L3, gates importantes `MATH_VERIFY`,
-  algoritmos, API pública, release gates y conflictos no resueltos.
+- Usar los IDs y opciones disponibles en el catálogo activo de T3. La asignación
+  por ticket indicada por el usuario prevalece sobre las preferencias siguientes.
+- Codex `gpt-6.1-terra`, reasoning `high`: arquitectura, API pública, estado
+  complejo, correcciones Rust amplias, ports e integración; revisión L3 en un
+  executor independiente del autor.
+- Codex `gpt-6.1-sol`, reasoning `high`: implementación acotada, tests, corpus,
+  rendimiento y automatización; verificación numérica en un executor independiente.
+- Estos roles no prueban disponibilidad. Comprobar provider/modelo/opciones y
+  permisos antes del despacho; no anunciar una ejecución de un modelo ausente
+  ni sustituir silenciosamente una asignación explícita del usuario.
 - No llamar modelos adicionales cuando una herramienta determinista pueda
   resolver la cuestión.
 
@@ -107,8 +159,30 @@ Preferir, en orden:
 
 ## 8. Tools
 
-- CodeGraph primero cuando se necesiten relaciones del repo.
+- Para relaciones del repo, preferir CodeGraph si está disponible e indexado.
+  Si no lo está, registrar el límite y usar `rg` e inspección de fuentes; no
+  inicializar índices ni bloquear/reintentar indefinidamente fuera del scope.
 - Wolfram es herramienta de cálculo, no autoridad normativa.
 - `mamut-math` primary es el único escritor de governance/Notion.
 - Los subagentes devuelven propuestas/evidencia y no alteran Notion.
-- Engram sólo para decisiones durables; no ruido transitorio.
+- Engram/memoria durable sólo con autorización y herramientas realmente
+  disponibles, respetando los permisos de la sesión; no guardar ruido transitorio.
+
+## 9. Gates locales y límites de autorización
+
+- Ejecutar los checks requeridos y registrar VERIFIED/FAILED/NOT RUN/UNAVAILABLE
+  con comandos, salidas, versión, inputs y hashes pertinentes. Un reporte parcial
+  o un despacho de agente no es una integración ni una aceptación.
+- Antes de selectores amplios de tests ignorados, listar y comprobar que no
+  seleccionen regeneradores. Verificación consume referencias inmutables;
+  generación es explícita, separada y su adopción requiere revisión.
+- No sustituir runtime de 32 bits por cross-compile/modelo, ni calidad estocástica
+  de la sesión pública por resultados de otro harness. Mantener límites y fallos
+  de herramientas/oráculos visibles.
+- Para V0.2 se conserva la barrera autorizada: diez tickets de robustez Done antes
+  de iniciar los nueve de sensibilidad. HARD Done y Estado Siguiente siguen siendo
+  requisitos para ejecutar tickets.
+- Corrección, pruebas locales e integración local aprobadas pueden continuar sin
+  pedir permiso por cada intento. Nueva activación de CI hospedado, gasto de su
+  cuota, push/merge/publicación o cambio del tag V0.1/pin consumidor requieren
+  autorización específica; esta política no los habilita.
