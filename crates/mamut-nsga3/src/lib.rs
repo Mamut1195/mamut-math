@@ -48,6 +48,7 @@ pub mod nondom_sort;
 pub mod normalize;
 pub mod operators;
 pub mod reference_points;
+pub mod safety_v2;
 pub mod selection;
 pub mod session;
 
