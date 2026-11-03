@@ -100,7 +100,10 @@ impl Nsga3Session {
     /// `outcomes` must be in the same order as the most recent [`Self::ask`].
     /// A [`EvaluationOutcome::Failure`] is recorded as a typed failure (never
     /// mapped to a sentinel fitness) and stops the session with
-    /// [`StopReason::Failed`].
+    /// [`StopReason::Failed`]. The whole batch is validated first, including
+    /// successes after a failure; an invalid batch changes no session state.
+    /// For a valid batch, all successes are recorded and the last failure is
+    /// retained, irrespective of their order. A rejected batch may be retried.
     ///
     /// # Errors
     /// - [`ErrorKind::DimensionMismatch`] when `outcomes.len()` does not match
@@ -130,6 +133,33 @@ impl Nsga3Session {
             ));
         }
 
+        // Validate all successes and construct any prospective reference points
+        // before changing fitness, counters, failure, or inferred dimensions.
+        let mut prospective_objectives = self.objectives;
+        let mut prospective_ref_points = None;
+        for outcome in &outcomes {
+            if let EvaluationOutcome::Success { objectives, .. } = outcome {
+                let m = objectives.len();
+                match prospective_objectives {
+                    None => {
+                        prospective_ref_points =
+                            Some(uniform_reference_points(m, self.config.divisions)?);
+                        prospective_objectives = Some(m);
+                    }
+                    Some(existing) if existing != m => {
+                        return Err(MathError::new(
+                            ErrorKind::DimensionMismatch,
+                            "tell: objective arity changed between evaluations",
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        if let Some(points) = prospective_ref_points {
+            self.ref_points = points;
+            self.objectives = prospective_objectives;
+        }
         for (index, outcome) in pending.into_iter().zip(outcomes) {
             match outcome {
                 EvaluationOutcome::Success {
@@ -137,20 +167,6 @@ impl Nsga3Session {
                     feasibility,
                     ..
                 } => {
-                    let m = objectives.len();
-                    match self.objectives {
-                        None => {
-                            self.ref_points = uniform_reference_points(m, self.config.divisions)?;
-                            self.objectives = Some(m);
-                        }
-                        Some(existing) if existing != m => {
-                            return Err(MathError::new(
-                                ErrorKind::DimensionMismatch,
-                                "tell: objective arity changed between evaluations",
-                            ));
-                        }
-                        Some(_) => {}
-                    }
                     self.population[index].fitness = Some(objectives);
                     self.population[index].feasibility = Some(feasibility);
                     self.evaluations += 1;
@@ -192,6 +208,7 @@ impl Nsga3Session {
         }
         let pending = self.ask();
         if pending.is_empty() {
+            self.advance()?;
             return Ok(self.progress());
         }
         let outcomes = evaluate(&pending);
