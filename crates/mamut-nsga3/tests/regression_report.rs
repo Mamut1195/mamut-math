@@ -1,14 +1,14 @@
 //! MATH-VV-001 — Category D: the machine-readable regression report.
 //!
-//! Validates the `VV001RegressionReport/1` schema produced by
+//! Validates the `VV001RegressionReport/2` schema produced by
 //! `support::regression::build_report` / `report_to_json`, writes the fast-lane
-//! report to `target/vv001_fast_report.json`, and checks:
+//! report to `target/vv001_fast_report_v2.json`, and checks:
 //!
 //! * each fixture matches its committed registry entry under its named policy;
 //! * report `sha256-v1` digests describe actual raw on-disk bytes (using
 //!   [`mamut_math_core::ArtifactHash::sha256`]);
 //! * every category **A..E** is present and structurally explicit;
-//! * every gate has a `PASS`/`FAIL` status and non-empty thresholds, observed
+//! * every gate has a `PASS`/`FAIL`/`NOT_RUN` status and non-empty thresholds, observed
 //!   values and rationale (reasons).
 //!
 //! ## MATH-EVD-001 alignment
@@ -36,13 +36,13 @@ use support::regression::{
 #[test]
 fn fast_report_validates_schema_categories_and_registry() {
     let report = build_report(Lane::Fast);
-    write_report("vv001_fast_report.json", &report);
+    write_report("vv001_fast_report_v2.json", &report);
 
     let json_text = report_to_json(&report);
     let parsed = json::parse_or_panic(&json_text);
     assert_eq!(
         parsed.field("schema_version").text(),
-        "VV001RegressionReport/1"
+        "VV001RegressionReport/2"
     );
     assert_eq!(parsed.field("report_id").text(), "vv001-fast");
     assert!(
@@ -76,7 +76,7 @@ fn fast_report_validates_schema_categories_and_registry() {
     for entry in parsed.field("gates").as_array() {
         let status = entry.field("status").text();
         assert!(
-            status == "PASS" || status == "FAIL",
+            status == "PASS" || status == "FAIL" || status == "NOT_RUN",
             "gate {} has invalid status {status}",
             entry.field("id").text()
         );

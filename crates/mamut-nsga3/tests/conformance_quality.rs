@@ -39,44 +39,26 @@ const FIXTURE: &str = include_str!("fixtures/conformance/pymoo_dtlz_oracle.json"
 
 /// The contract's strict band: 5% median HV, 2x median IGD+ with no floor, and a
 /// one-sided lower bound in the degenerate case. Applied to DTLZ2, which passes.
-const STRICT: BandSpec = BandSpec {
-    hv_min_ratio: 0.95,
-    hv_degenerate_floor: 0.05,
-    hv_abs_floor: 0.0,
-    igd_floor: 0.0,
-};
+// Shared, versioned in regression test support; values retain NSGA-004 provenance.
+fn strict_band() -> BandSpec {
+    support::regression::strict_band_row().spec()
+}
 
 /// Pre-registered per-problem applied bands (see `provenance.md` for the
 /// justification of each deviation from `STRICT`).
 fn applied_band(problem: &str) -> BandSpec {
-    match problem {
-        // DTLZ1 is non-converged by BOTH implementations at the matched 9200
-        // budget (pymoo needs ~46000 evals), so the near-zero oracle median HV
-        // makes a relative 5% band uninformative; an absolute floor is used.
-        "dtlz1" => BandSpec {
-            hv_min_ratio: 0.95,
-            hv_degenerate_floor: 0.05,
-            hv_abs_floor: 0.05,
-            igd_floor: 1.0,
-        },
-        // DTLZ7's disconnected front plus deterministic (vs pymoo random) niche
-        // tie-breaks and 8-seed spread justify a 15% median-HV band.
-        "dtlz7" => BandSpec {
-            hv_min_ratio: 0.85,
-            hv_degenerate_floor: 0.05,
-            hv_abs_floor: 0.05,
-            igd_floor: 0.10,
-        },
-        // DTLZ2 is smooth/connected: the strict 5% band applies and passes.
-        _ => STRICT,
-    }
+    support::regression::applied_band_row(problem).spec()
 }
 
 fn workspace_target() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("target")
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("target")
+        })
 }
 
 /// Core quality gate over all three DTLZ problems, plus the machine report.
@@ -121,7 +103,7 @@ fn quality_bands_match_pymoo_oracle() {
             oracle_hv: oracle_hv.clone(),
             oracle_igd: oracle_igd.clone(),
         };
-        let strict = evaluate_gate(&report, STRICT);
+        let strict = evaluate_gate(&report, strict_band());
         let applied = evaluate_gate(&report, applied_band(name));
         println!("[quality] strict  {}", strict.detail);
         println!("[quality] applied {}", applied.detail);
@@ -154,6 +136,15 @@ fn quality_bands_match_pymoo_oracle() {
 
     let target = workspace_target();
     std::fs::create_dir_all(&target).expect("target dir creatable");
+    let band_json = |row: support::regression::BandRow| {
+        format!(
+        "{{\"hv_min_ratio\": {}, \"hv_degenerate_floor\": {}, \"hv_abs_floor\": {}, \"igd_floor\": {}}}",
+        row.hv_min_ratio, row.hv_degenerate_floor, row.hv_abs_floor, row.igd_floor
+    )
+    };
+    let strict_json = band_json(support::regression::strict_band_row());
+    let dtlz1_json = band_json(support::regression::applied_band_row("dtlz1"));
+    let dtlz7_json = band_json(support::regression::applied_band_row("dtlz7"));
     let report_json = format!(
         "{{\n  \"schema_version\": 1,\n  \"fixture_name\": \"nsga3_conformance_report\",\n  \
          \"population_size\": 92,\n  \"eval_budget\": 9200,\n  \"generations\": 99,\n  \
@@ -164,13 +155,8 @@ fn quality_bands_match_pymoo_oracle() {
          crate's frozen DEAP-lineage sbx_crossover (every differing gene, deterministic child \
          assignment) remains its documented default. Variation composition is a caller choice \
          (DoD item 6 operator/default difference).\",\n  \
-         \"strict_band\": {{\"hv_min_ratio\": 0.95, \"hv_degenerate_floor\": 0.05, \
-         \"hv_abs_floor\": 0.0, \"igd_floor\": 0.0}},\n  \
-         \"applied_bands\": {{\n    \"dtlz1\": {{\"hv_min_ratio\": 0.95, \"hv_degenerate_floor\": 0.05, \
-         \"hv_abs_floor\": 0.05, \"igd_floor\": 1.0}},\n    \"dtlz2\": {{\"hv_min_ratio\": 0.95, \
-         \"hv_degenerate_floor\": 0.05, \"hv_abs_floor\": 0.0, \"igd_floor\": 0.0}},\n    \
-         \"dtlz7\": {{\"hv_min_ratio\": 0.85, \"hv_degenerate_floor\": 0.05, \
-         \"hv_abs_floor\": 0.05, \"igd_floor\": 0.10}}\n  }},\n  \
+         \"strict_band\": {strict_json},\n  \
+         \"applied_bands\": {{\n    \"dtlz1\": {dtlz1_json},\n    \"dtlz2\": {strict_json},\n    \"dtlz7\": {dtlz7_json}\n  }},\n  \
          \"versions\": {{\"pymoo\": \"0.6.2\", \"numpy\": \"2.2.6\", \"deap\": \"1.4\", \
          \"python\": \"3.13.7\"}},\n  \"runs\": [\n{}\n  ]\n}}\n",
         report_entries.join(",\n")

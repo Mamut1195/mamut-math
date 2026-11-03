@@ -6,6 +6,13 @@ gate protects. It is the human-readable companion to the executable tests under
 `crates/mamut-nsga3/tests/` and the fixture
 `crates/mamut-nsga3/tests/fixtures/regression/baseline_quality.json`.
 
+> **EVD002 applicability.** The current-use reporting instructions below describe
+> the EVD002 candidate and apply when its reporting code and runner are present
+> together with this document. This documentary delta alone does not add that
+> implementation to an older checkout or establish candidate acceptance.
+> Historical VV001 `/1` reports and frozen fixture provenance retain their
+> original meaning; see [Reports](#reports).
+
 > **Legacy parity vs conformance.** Category A is a *same-build determinism*
 > lane, not a correctness proof. The verbatim semantic distinction is:
 >
@@ -24,7 +31,7 @@ gate protects. It is the human-readable companion to the executable tests under
 | **Category A** | Legacy parity | Same-build bit-exact seed replay + frozen provenance | `tests/regression_legacy_parity.rs` (reuses NSGA-002 `ported_golden.rs`/`scripted_parity.rs`/`session.rs`) |
 | **Category B** | Component fixtures parity old↔new | Component kernels vs DEAP/independent oracles; certified DTLZ7 reference | existing `conformance_components.rs`, `ported_golden.rs`; slow: `certified_dtlz7_checks()` |
 | **Category C** | Stochastic quality from the baseline distribution | HV/IGD+ distribution vs pre-registered oracle bands | `tests/regression_quality_fast.rs` (fast), `tests/regression_quality_slow.rs` (slow) |
-| **Category D** | Machine-readable regression report | `VV001RegressionReport/1` schema, fixture SHA-256 registry | `tests/regression_report.rs` |
+| **Category D** | Machine-readable regression report | `VV001RegressionReport/2` partial-fragment schema, fixture SHA-256 registry | `tests/regression_report.rs` |
 | **Category E** | Corruption / sensitivity | Gate sensitivity to corrupted components and to flipped pins | existing `conformance_corruption.rs`; `tests/regression_corruption_sensitivity.rs` |
 
 ### Category A — self-generated hashes are determinism pins only
@@ -41,6 +48,34 @@ seed set is the ticket slice `0..=3` plus the frozen NSGA-002 seeds
 
 ## Lanes and commands
 
+Run commands from the repository root. The FAST/SLOW Cargo commands execute local
+tests and emit partial Rust report fragments; they do not create the authoritative
+EVD002 execution envelope.
+
+### EVD002 executed evidence
+
+Use the candidate's [EVD002 entrypoint and supported environment](EVD002-REPORT-TRUTH.md)
+for execution evidence. It requires an absolute private offline `CARGO_HOME`,
+the supported rustup toolchain selection, no inherited `GIT_*` variables (even
+empty ones), and no unsupported Cargo/Rust configuration or selection overrides.
+The linked entrypoint documents the full restrictions and provenance limits.
+Choose a fresh external report path for every invocation; existing reports are
+refused rather than overwritten. For example, in that prepared environment:
+
+```powershell
+$evdRun = Join-Path ([System.IO.Path]::GetTempPath()) ("mamut-evd002-" + [guid]::NewGuid().ToString("N"))
+python scripts/validation/evd002_verify.py --target-root "$evdRun/target" --report "$evdRun/report.json" --profile release
+```
+
+The runner creates the external target root and a unique target subdirectory,
+forces `MATH_E2E_BASELINE_UPDATE=0`, builds with `--locked --offline`, and executes
+the selected test binaries. Read the requested `report.json` (`MAMUT-EVD002/1`),
+its executed outcomes, receipts and aggregate result. Missing/failed required
+checks, identity or integrity failures prevent a complete PASS and return
+nonzero. Report creation can itself fail; a missing report is not success.
+This is historical test-local harness evidence, not VV005 public-session quality
+certification or overall EVD002 acceptance.
+
 ### FAST lane (every commit / PR)
 
 ```text
@@ -52,15 +87,19 @@ Runs all existing suites plus:
 * `regression_legacy_parity.rs` (Category A);
 * `regression_quality_fast.rs` (Category C fast slice: DTLZ2 `seeds 0..=1`,
   exact `1e-12` same-build replay and band check);
-* `regression_report.rs` (Category D; writes `target/vv001_fast_report.json`);
+* `regression_report.rs` (Category D; writes `target/vv001_fast_report_v2.json`);
 * `regression_corruption_sensitivity.rs` (Category E).
 
 ### SLOW lane (explicit, not in the default run)
 
 ```text
 cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored --list
+```
+
+Inspect the list to confirm only verification is selected, then run the exact test:
+
+```text
 cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored --exact full_corpus_bands_and_certified_reference
-cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored
 ```
 
 The slow test is annotated `#[ignore = "..."]`. `#[ignore]` is the mechanism by
@@ -70,7 +109,8 @@ repository, chosen precisely so the slow lane cannot silently join the default
 run. The slow lane runs the full frozen `seeds 0..=7` DTLZ1/2/7 corpus against
 the pymoo oracle bands, the DTLZ2 strict band, the NSGA-004 certified DTLZ7
 reference at full `n_per_interval` resolution, and writes
-`target/vv001_slow_report.json`. The slow binary contains only verification.
+`target/vv001_slow_report_v2.json` after its assertions succeed. The slow binary
+contains only verification.
 The former ignored `regenerate_baseline_quality_fixture` test has been removed:
 it was selected by the broad `--ignored` command and could overwrite the very
 reference being verified. No fixture generator is compiled into test support.
@@ -80,11 +120,19 @@ execution:
 
 ```text
 cargo test --locked --offline --workspace -- --ignored --list
+```
+
+Inspect the inventory for generators before executing the broad selector:
+
+```text
 cargo test --locked --offline --workspace -- --ignored
 ```
 
-All commands above read committed numerical references. Reports may be written
-under `target/`; fixtures, oracles and goldens must remain byte-identical.
+All verification commands above read committed numerical references. Rust report
+fragments are written under `CARGO_TARGET_DIR` when set, otherwise the repository's
+`target/`. The EVD002 runner sets its unique external target directory and records
+it in the envelope's `target` field. Fixtures, oracles and goldens must remain
+byte-identical.
 
 ### Separate draft regeneration (never verification)
 
@@ -120,18 +168,46 @@ draft-only separation in [`scripts/oracles/README.md`](../../scripts/oracles/REA
 
 ## Reports
 
-| Lane | Path | Schema |
+| Producer | Path | Schema and meaning |
 |---|---|---|
-| Fast | `target/vv001_fast_report.json` | `VV001RegressionReport/1` (test-written) |
-| Slow | `target/vv001_slow_report.json` | `VV001RegressionReport/1` (test-written) |
+| EVD002 runner | The fresh external path passed to `--report` | `MAMUT-EVD002/1`, authoritative executed envelope |
+| Fast test | `target/vv001_fast_report_v2.json` | `VV001RegressionReport/2`, partial fragment |
+| Slow test | `target/vv001_slow_report_v2.json` | `VV001RegressionReport/2`, partial fragment |
 
-Each report records `code_sha` (`MAMUT_GIT_SHA`, else the committed base SHA),
+The two Rust paths use `CARGO_TARGET_DIR` instead of `target/` when set, including
+the external directory recorded by the EVD002 runner. Those fragments contain
+only their locally computed gate information. Unsupplied suite outcomes remain
+`NOT_RUN`; even a slow fragment written after successful test assertions does
+not receive that test's executed full-corpus outcome. Structural A..E coverage
+does not mean that every required suite ran or passed.
+
+Each `/2` fragment records `code_sha` as
+`UNKNOWN: partial report has no independently observed build identity`,
 `algorithm` (`mamut-nsga3` version), `rng` (`mamut.chacha20-std` v1),
 `corpus`, `oracle_provenance` (pymoo/DEAP/numpy/python versions,
 `mamut_crate_used = false`, DTLZ7 PF certification), `gates` (each with category,
 lane, status, thresholds, observed, rationale) and `artifact_hashes` (the
 actual raw on-disk fixture SHA-256 hashes). It reuses the MATH-EVD-001 evidence types
 (`ArtifactHash`, `RngSpec`, `SolverVersion`).
+
+The envelope independently observes Git revision and dirty/source inventories
+before build, after build and after execution, and records tool/configuration
+identity, binary hashes, commands, process results and fixture/threshold integrity.
+`MAMUT_GIT_SHA` is only an assertion: a contradiction with the observed revision
+fails identity. It is neither an identity source for `/2` fragments nor a
+substitute for the envelope. These are sampled provenance checks under the
+entrypoint's documented trust assumptions.
+
+### Historical `/1` reports
+
+`target/vv001_fast_report.json` and `target/vv001_slow_report.json` belong to
+`VV001RegressionReport/1`. That earlier implementation used `MAMUT_GIT_SHA` or
+the committed historical base SHA as `code_sha`; this was not independently
+observed build identity. Preserve those files with their original run provenance
+and interpretation. Current tests write distinct `_v2.json` names and can leave
+old `/1` files in place. Neither an old file nor a leftover `/2` fragment proves
+the current execution; consume the requested fresh EVD002 envelope and its
+receipts for current execution evidence.
 
 ### Historical registry comparison policy
 
@@ -156,8 +232,9 @@ bytes. That observed failure remains part of the evidence. This test-side policy
 corrects comparison without changing fixtures, registry digests, numerical data
 or thresholds. Report `artifact_hashes` retain `sha256-v1` and always hash actual
 raw disk bytes; on LF checkouts those five report digests intentionally differ
-from the historical comparison digests. This evidence correction changes no
-report schema and establishes no numerical parity or platform-release claim.
+from the historical comparison digests. That registry-policy correction did not
+change the then-current report schema and established no numerical parity or
+platform-release claim; the EVD002 `/2` schema change is described separately above.
 
 ## What each gate protects
 
@@ -175,18 +252,29 @@ report schema and establishes no numerical parity or platform-release claim.
 * **D.report-schema** — raw artifact hashes, policy-checked registry coverage and the A..E structure stay complete
   and machine-checkable.
 * **E.corruption-sensitivity** — the corruption suite still fails the gate for
-  mutated components, and two real one-off local mutations each failed their
+  mutated components. In the historical VV001 evidence, two real one-off local
+  mutations each failed their
   lane before being restored byte-exact: (category A) a flipped digit of
   `LEGACY_EXPECTED_HASHES[0]` failed `seed_replay_matches_committed_hashes`;
   (category C) a flipped 1e-9 digit of `problems.dtlz2.per_seed[0].hv` in the
   baseline fixture failed `dtlz2_fast_slice_matches_committed_exactly` and only
-  that test. **Disclosed:** an earlier probe that mutated the fixture
-  `applied_band.hv_min_ratio` did not detect corruption and is withdrawn —
-  `applied_band` fixture rows are registry duplicates and are not currently the
-  source of the `regression_quality_fast` band gate, which reads the
-  pre-registered constants in `applied_band_row` (the report-path
-  `fast_quality_status` does read the fixture rows; the two are kept equal).
-  Wiring `applied_band_row` to the fixture is a follow-up outside this ticket.
+  that test. These are preserved historical observations, not new executions.
+  **Disclosed historical probe:** mutating the fixture's
+  `applied_band.hv_min_ratio` did not detect corruption and that probe remains
+  withdrawn. The older report path read fixture rows while the fast test used
+  constants; that explanation describes the earlier implementation only.
+
+### Current threshold source (EVD002 candidate)
+
+`tests/support/evd002_thresholds.rs`, version `NSGA004-BANDS/1`, is the shared
+source for the pre-registered bands, without retuning. The regression wrappers
+`applied_band_row` and `strict_band_row` delegate to it; both the fast/slow tests
+and the report's `fast_quality_status` consume those shared rows. Conformance
+quality/corruption checks use the same source. The EVD002 envelope records its
+version and compares its raw SHA-256 with an independent pin in the runner.
+Frozen fixture `applied_band` rows, rationale and the sensitivity ledger remain
+historical data; they are not the selected runtime threshold source. This
+correction neither rewrites those values nor adopts a regenerated fixture.
 
 ## Determinism and feasibility caveats
 

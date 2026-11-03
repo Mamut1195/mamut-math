@@ -36,9 +36,9 @@ fn fast_report_marks_corruption_as_sensitivity_evidence() {
         .iter()
         .find(|gate| gate.category == Category::CorruptionSensitivity)
         .expect("category E gate must exist in the report");
-    assert_eq!(entry.status, Status::Pass);
+    assert_eq!(entry.status, Status::NotRun);
     assert!(
-        entry.observed.contains("conformance_corruption"),
+        entry.observed.contains("NOT_RUN"),
         "E gate must reference the corruption suite, got: {}",
         entry.observed
     );

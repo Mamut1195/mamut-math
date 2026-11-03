@@ -22,7 +22,7 @@
 //! 2. **Category C baseline distribution** — read-only accessors for the
 //!    committed `baseline_quality.json` fixture (per-seed HV/IGD+, bands and
 //!    rationale).
-//! 3. **Category D machine-readable report** — the `VV001RegressionReport/1`
+//! 3. **Category D machine-readable report** — the `VV001RegressionReport/2`
 //!    schema and its deterministic JSON serialization. The report reuses the
 //!    MATH-EVD-001 evidence types where mechanical: [`ArtifactHash`] for digests,
 //!    [`RngSpec`] for RNG identity and [`SolverVersion`] for the algorithm
@@ -50,7 +50,7 @@ use super::json::{self, Json};
 
 // ───────────────────────────── provenance constants ─────────────────────────
 
-/// Branch base commit the worktree started from (fallback `code_sha` when
+/// Historical branch base; not current build identity (formerly fallback when
 /// `MAMUT_GIT_SHA` is not exported at build time).
 pub const BASE_SHA: &str = "1feb7ca427e4fc193c65bd0a99f0a2e042ce6630";
 
@@ -133,7 +133,9 @@ pub fn repo_root() -> PathBuf {
 
 /// Workspace `target/` directory (where machine reports are written).
 pub fn workspace_target() -> PathBuf {
-    repo_root().join("target")
+    std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo_root().join("target"))
 }
 
 /// Path of the committed baseline-quality fixture.
@@ -433,40 +435,12 @@ pub fn band_from_json(node: &Json) -> BandRow {
     }
 }
 
-/// The pre-registered per-problem applied bands (identical to NSGA-004; **not**
-/// retuned here). Values are duplicated as constants so the generator can build
-/// the fixture and the rationale text.
 pub fn applied_band_row(problem: &str) -> BandRow {
-    match problem {
-        "dtlz1" => BandRow {
-            hv_min_ratio: 0.95,
-            hv_degenerate_floor: 0.05,
-            hv_abs_floor: 0.05,
-            igd_floor: 1.0,
-        },
-        "dtlz7" => BandRow {
-            hv_min_ratio: 0.85,
-            hv_degenerate_floor: 0.05,
-            hv_abs_floor: 0.05,
-            igd_floor: 0.10,
-        },
-        _ => BandRow {
-            hv_min_ratio: 0.95,
-            hv_degenerate_floor: 0.05,
-            hv_abs_floor: 0.0,
-            igd_floor: 0.0,
-        },
-    }
+    super::evd002_thresholds::applied_band_row(problem)
 }
 
-/// The strict NSGA-004 contract band.
 pub fn strict_band_row() -> BandRow {
-    BandRow {
-        hv_min_ratio: 0.95,
-        hv_degenerate_floor: 0.05,
-        hv_abs_floor: 0.0,
-        igd_floor: 0.0,
-    }
+    super::evd002_thresholds::strict_band_row()
 }
 
 /// Per-problem rationale text for the committed thresholds.
@@ -636,6 +610,8 @@ pub enum Status {
     Pass,
     /// Gate failed.
     Fail,
+    /// No result was supplied by an executor.
+    NotRun,
 }
 
 impl Status {
@@ -643,6 +619,7 @@ impl Status {
         match self {
             Status::Pass => "PASS",
             Status::Fail => "FAIL",
+            Status::NotRun => "NOT_RUN",
         }
     }
 }
@@ -665,11 +642,11 @@ pub struct Gate {
     pub rationale: String,
 }
 
-/// The `VV001RegressionReport/1` document.
+/// The `VV001RegressionReport/2` document (incomplete EVD-002 candidate).
 pub struct Vv001Report {
     /// Report id (`vv001-fast` / `vv001-slow`).
     pub report_id: String,
-    /// Code revision (`MAMUT_GIT_SHA` or [`BASE_SHA`]).
+    /// Supplied build revision or explicit unknown; not independently verified.
     pub code_sha: String,
     /// Algorithm identity.
     pub algorithm: SolverVersion,
@@ -685,10 +662,7 @@ pub struct Vv001Report {
 
 /// Resolve the code SHA recorded in the report.
 pub fn code_sha() -> String {
-    match option_env!("MAMUT_GIT_SHA") {
-        Some(value) if !value.is_empty() => value.to_string(),
-        _ => BASE_SHA.to_string(),
-    }
+    "UNKNOWN: partial report has no independently observed build identity".to_string()
 }
 
 /// Committed comparison digests as `(path, sha256_hex)` pairs; historical entries
@@ -782,9 +756,9 @@ pub fn build_report(lane: Lane) -> Vv001Report {
         "B.component-fixtures-parity",
         Category::ComponentParity,
         Lane::Fast,
-        Status::Pass,
+        Status::NotRun,
         "existing suites reach zero failures in the same `cargo test --workspace` run",
-        "ported_golden.rs, conformance_components.rs, scripted_parity.rs, session.rs",
+        "NOT_RUN: component suite outcomes were not supplied",
         "Component-level old<->new parity is already owned and executed by the NSGA-002/004 \
          suites; the VV-001 report references them instead of duplicating assertions.",
     ));
@@ -818,18 +792,13 @@ pub fn build_report(lane: Lane) -> Vv001Report {
             ));
         }
         Lane::Slow => {
-            let full_ok = baseline
-                .field("problems")
-                .as_object()
-                .iter()
-                .all(|(_, payload)| payload.field("band_pass").bool());
             gates.push(gate(
                 "C.full-corpus-bands",
                 Category::DistributionalQuality,
                 Lane::Slow,
-                if full_ok { Status::Pass } else { Status::Fail },
+                Status::NotRun,
                 "all 3 problems x 8 seeds satisfy their pre-registered band",
-                "dtlz1/dtls2/dtlz7 8-seed corpus (see regression_quality_slow.rs)",
+                "NOT_RUN: slow runner did not supply its executed outcome",
                 "Full frozen corpus; slow lane only (not part of the default test run).",
             ));
             let (cert_ok, cert_detail) = certified_dtlz7_checks();
@@ -852,9 +821,9 @@ pub fn build_report(lane: Lane) -> Vv001Report {
         "D.report-schema",
         Category::RegressionReport,
         Lane::Fast,
-        Status::Pass,
-        "schema_version == VV001RegressionReport/1 and categories A..E present",
-        format!("report_id=vv001-{}", lane.tag()),
+        Status::NotRun,
+        "schema_version == VV001RegressionReport/2 and categories A..E present",
+        "NOT_RUN: schema validation outcome was not supplied",
         "The report is validated by regression_report.rs against the MATH-EVD-001 evidence \
          types (ArtifactHash/RngSpec/SolverVersion) it reuses.",
     ));
@@ -864,9 +833,9 @@ pub fn build_report(lane: Lane) -> Vv001Report {
         "E.corruption-sensitivity",
         Category::CorruptionSensitivity,
         Lane::Fast,
-        Status::Pass,
+        Status::NotRun,
         "a one-mutant corruption must FAIL the gate; sensitivity must be non-vacuous",
-        "conformance_corruption.rs (flip_dominance, always_first, bypass_normalize)",
+        "NOT_RUN: corruption suite outcomes were not supplied",
         "The existing corruption suite exercises gate sensitivity; the VV-001 one-off local \
          mutations (category A expected-hash flip; category C committed per-seed HV flip) \
          confirmed the new gates fail, then were restored byte-exact (see the \
@@ -901,7 +870,7 @@ pub fn build_report(lane: Lane) -> Vv001Report {
 /// Returns `(exact_ok, band_ok, detail)`.
 fn fast_quality_status(baseline: &Json) -> (bool, bool, String) {
     let payload = baseline.field("problems").field("dtlz2");
-    let band = band_from_json(payload.field("applied_band"));
+    let band = applied_band_row("dtlz2");
     let (hv_reference, reference_front, _, _) = oracle_problem("dtlz2");
     let problem = super::dtlz::problem("dtlz2");
 
@@ -971,7 +940,7 @@ fn jstr(input: &str) -> String {
 pub fn report_to_json(report: &Vv001Report) -> String {
     let mut out = String::new();
     out.push_str("{\n");
-    out.push_str("  \"schema_version\": \"VV001RegressionReport/1\",\n");
+    out.push_str("  \"schema_version\": \"VV001RegressionReport/2\",\n");
     let _ = writeln!(out, "  \"report_id\": {},", jstr(&report.report_id));
     let _ = writeln!(out, "  \"code_sha\": {},", jstr(&report.code_sha));
     let _ = writeln!(

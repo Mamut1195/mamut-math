@@ -30,12 +30,10 @@ use support::json;
 
 const FIXTURE: &str = include_str!("fixtures/conformance/pymoo_dtlz_oracle.json");
 
-const STRICT: BandSpec = BandSpec {
-    hv_min_ratio: 0.95,
-    hv_degenerate_floor: 0.05,
-    hv_abs_floor: 0.0,
-    igd_floor: 0.0,
-};
+// Shared, versioned in regression test support; values retain NSGA-004 provenance.
+fn strict_band() -> BandSpec {
+    support::regression::strict_band_row().spec()
+}
 
 // ───────────────────────── corrupted components (test-local) ─────────────────
 
@@ -166,7 +164,10 @@ fn run_band(problem_name: &str, pipeline: &Pipeline) -> (support::harness::GateV
         oracle_hv,
         oracle_igd,
     };
-    (support::harness::evaluate_gate(&report, STRICT), pure)
+    (
+        support::harness::evaluate_gate(&report, strict_band()),
+        pure,
+    )
 }
 
 // ───────────────────────── tests ─────────────────────────

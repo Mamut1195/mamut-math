@@ -12,8 +12,8 @@
 //! (`seeds 0..=7`, pop 92, 9200 evaluations), checks each problem against its
 //! pre-registered pymoo oracle band (reused from MATH-NSGA-004, not retuned),
 //! checks the DTLZ2 strict band, re-executes the NSGA-004 certified DTLZ7
-//! reference checks at full resolution, and writes `target/vv001_slow_report.json`
-//! with the same `VV001RegressionReport/1` schema as the fast lane.
+//! reference checks at full resolution, and writes `target/vv001_slow_report_v2.json`
+//! with the same `VV001RegressionReport/2` schema as the fast lane.
 
 mod support;
 
@@ -88,6 +88,6 @@ fn full_corpus_bands_and_certified_reference() {
     );
 
     let report = build_report(Lane::Slow);
-    write_report("vv001_slow_report.json", &report);
-    println!("[vv001-slow] wrote target/vv001_slow_report.json");
+    write_report("vv001_slow_report_v2.json", &report);
+    println!("[vv001-slow] wrote target/vv001_slow_report_v2.json");
 }
