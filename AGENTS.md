@@ -87,7 +87,13 @@ MAMUT Math NO posee:
 
 ### Correcciones y revisión
 
-- Un FAIL impide aceptar o integrar ese candidato. El primary continúa las
+- Aplicar [WORKFLOW-2: revisión y cierre](docs/governance/WORKFLOW.md), autorizado
+  el 2026-11-03. Sustituye reglas históricas de intentos y revisión del workflow;
+  no sustituye Acceptance/DoD, compatibilidad ni resultados congelados.
+- Un FAIL de un gate obligatorio vigente impide aceptar o integrar ese candidato.
+  Un fallo histórico, de infraestructura o un diagnóstico fuera de acceptance se
+  conserva y se adjudica por su efecto concreto; no es un veto global automático.
+  El primary continúa las
   correcciones y verificaciones necesarias dentro del alcance ya autorizado;
   no existe un máximo fijo de intentos que obligue a pedir permiso nuevamente.
 - Cada corrección debe responder a hallazgos concretos, conservar el caso que
@@ -97,6 +103,12 @@ MAMUT Math NO posee:
 - Mantener revisión independiente del autor. `MATH_VERIFY=ON` exige verificación
   numérica independiente y los gates L3 aplicables sobre el candidato corregido.
   Ni el primary ni un subagente pueden autoaprobar código por haberlo escrito.
+- `Risk=L3` exige revisión independiente de riesgo; `L3 · Domain integration`
+  nombra una capa de pruebas distinta, exigible sólo por el alcance del ticket.
+  La revisión cubre un checklist finito derivado del DoD, no toda la historia.
+- Reutilizar evidencia válida de partes no afectadas y revisar el delta. Una
+  entrega PROVISIONAL enumera requisitos pendientes, evidencia faltante y próximo
+  paso; el primary consolida dictámenes independientes, sin otra revisión genérica.
 - Conservar el historial de rondas, errores y límites. Una respuesta sin cambios
   ni verificaciones nuevas no es progreso. Si un executor se estanca, el primary
   diagnostica la causa, reduce el trabajo o reasigna dentro del routing autorizado;
@@ -153,7 +165,9 @@ Preferir, en orden:
 5. opinión del implementer.
 
 - Un PASS de un LLM jamás sustituye tests/oráculos exigidos.
-- `MATH_VERIFY=ON` requiere verificación numérica independiente.
+- `MATH_VERIFY=ON` requiere verificación numérica independiente. Su evidencia se
+  reutiliza si el cambio no afecta a código, entradas, oráculo ni entorno relevante;
+  corregir documentación no inicia por sí solo otra campaña numérica.
 - Para algoritmos estocásticos usar seeds, corpus y métricas
   estadísticas/de calidad; no aceptación visual o subjetiva.
 

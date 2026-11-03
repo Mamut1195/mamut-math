@@ -1,5 +1,10 @@
 # Preparación para ejecución con subagentes
 
+> Snapshot histórico del 2026-11-02. Los estados, roles, restricciones y próximos
+> pasos siguientes describen esa captura, no instrucciones vigentes de ejecución.
+> Aplicar [AGENTS.md](../../AGENTS.md) y [WORKFLOW-2](../governance/WORKFLOW.md);
+> consultar Notion para los estados actuales. Se preserva el snapshot sin regenerarlo.
+
 Consulta canónica del **2026-11-02**, sin iniciar tickets ni cambiar Notion. [DAG completo](DAG.md), [vista interactiva](DAG.html), [propiedades capturadas](tickets-2026-11-02.json), [grafo procesable](graph.json) y [plan de esta preparación](PREPARATION.md). La vista HTML es un artefacto autocontenido de este snapshot; no consulta estados en vivo.
 
 ## Resultado y punto de entrada
