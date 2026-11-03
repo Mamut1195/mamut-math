@@ -1,0 +1,23 @@
+# DEP001 applies to the actual locked graph, not research-only candidate pins.
+[graph]
+all-features = true
+
+[advisories]
+db-urls = ["https://github.com/rustsec/advisory-db"]
+ignore = []
+
+[licenses]
+allow = ["MIT", "Apache-2.0"]
+confidence-threshold = 0.95
+exceptions = []
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+deny = ["faer", "argmin", "rayon", "rand", "rand_chacha", "rand_xoshiro", "burn", "burn-core", "wasm-bindgen", "tracing"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
