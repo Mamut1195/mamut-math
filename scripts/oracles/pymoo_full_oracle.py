@@ -8,14 +8,15 @@ closed-form literature Pareto fronts (not from pymoo internals), using the
 independent exact 3D hypervolume in ``oracle_common``.
 
 Run:
-    python scripts/oracles/pymoo_full_oracle.py
+    python scripts/oracles/pymoo_full_oracle.py --output <new-temp-directory>
 
 Output:
-    crates/mamut-nsga3/tests/fixtures/conformance/pymoo_dtlz_oracle.json
+    New temporary draft bundle only; human review required before future adoption.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -24,21 +25,14 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import oracle_common as oc  # noqa: E402
+import draft_output as draft  # noqa: E402
 
 from pymoo.algorithms.moo.nsga3 import NSGA3  # noqa: E402
 from pymoo.optimize import minimize  # noqa: E402
 from pymoo.problems.many.dtlz import DTLZ1, DTLZ2, DTLZ7  # noqa: E402
 from pymoo.util.ref_dirs import get_reference_directions  # noqa: E402
 
-FIXTURE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "crates",
-    "mamut-nsga3",
-    "tests",
-    "fixtures",
-    "conformance",
-    "pymoo_dtlz_oracle.json",
-)
+FIXTURE_NAME = "pymoo_dtlz_oracle.json"
 
 N_OBJ = 3
 DIVISIONS = 12
@@ -98,6 +92,8 @@ def compare_pymoo_dtlz7(problem, a, b, c):
 
 
 def main() -> int:
+    output = draft.output_directory()
+    source = draft.source_identity()
     ref_dirs = get_reference_directions("das-dennis", N_OBJ, n_partitions=DIVISIONS)
     assert ref_dirs.shape == (91, 3), ref_dirs.shape
 
@@ -204,8 +200,11 @@ def main() -> int:
         },
         "problems": problems_payload,
     }
-    oc.write_json(FIXTURE, payload)
-    print(f"wrote {FIXTURE}")
+    draft.write_draft(
+        output, FIXTURE_NAME, (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode(), source,
+        inputs={"seeds": SEEDS, "population_size": POP_SIZE, "eval_budget": EVAL_BUDGET, "reference_directions": payload["reference_directions"], "problem_defs": payload["problem_defs"]},
+        tools=oc.module_versions(), historical_attribution={},
+    )
     return 0
 
 

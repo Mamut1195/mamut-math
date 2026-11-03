@@ -19,9 +19,8 @@ mod support;
 
 use support::harness::{baseline_pipeline, evaluate_gate, seed_metrics, BandReport, SeedMetrics};
 use support::regression::{
-    applied_band_row, baseline, baseline_fixture_path, build_report, certified_dtlz7_checks,
-    generate_baseline_quality_json, oracle_problem, strict_band_row, write_report, Lane,
-    CORPUS_SEEDS, SAME_BUILD_EXACT_TOLERANCE,
+    applied_band_row, baseline, build_report, certified_dtlz7_checks, oracle_problem,
+    strict_band_row, write_report, Lane, CORPUS_SEEDS, SAME_BUILD_EXACT_TOLERANCE,
 };
 
 #[test]
@@ -91,19 +90,4 @@ fn full_corpus_bands_and_certified_reference() {
     let report = build_report(Lane::Slow);
     write_report("vv001_slow_report.json", &report);
     println!("[vv001-slow] wrote target/vv001_slow_report.json");
-}
-
-/// Offline fixture regeneration entry point (not a lane): recomputes the
-/// committed baseline-quality fixture from the deterministic pipeline and writes
-/// it over `tests/fixtures/regression/baseline_quality.json`. Manual use only
-/// (`-- --ignored --exact`), after reviewing the resulting diff; it proves the
-/// committed fixture - sensitivity ledger included - is recomputable
-/// byte-for-byte from the same source SHA.
-#[test]
-#[ignore = "MATH-VV-001 offline regeneration: rewrites a committed fixture"]
-fn regenerate_baseline_quality_fixture() {
-    let text = generate_baseline_quality_json();
-    let path = baseline_fixture_path();
-    std::fs::write(&path, text).expect("fixture writable");
-    println!("[vv001-regen] rewrote {}", path.display());
 }

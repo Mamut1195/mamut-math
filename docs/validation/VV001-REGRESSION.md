@@ -44,7 +44,7 @@ seed set is the ticket slice `0..=3` plus the frozen NSGA-002 seeds
 ### FAST lane (every commit / PR)
 
 ```text
-cargo test --workspace
+cargo test --locked --offline --workspace
 ```
 
 Runs all existing suites plus:
@@ -58,7 +58,9 @@ Runs all existing suites plus:
 ### SLOW lane (explicit, not in the default run)
 
 ```text
-cargo test -p mamut-nsga3 --test regression_quality_slow -- --ignored
+cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored --list
+cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored --exact full_corpus_bands_and_certified_reference
+cargo test --locked --offline -p mamut-nsga3 --test regression_quality_slow -- --ignored
 ```
 
 The slow test is annotated `#[ignore = "..."]`. `#[ignore]` is the mechanism by
@@ -68,10 +70,53 @@ repository, chosen precisely so the slow lane cannot silently join the default
 run. The slow lane runs the full frozen `seeds 0..=7` DTLZ1/2/7 corpus against
 the pymoo oracle bands, the DTLZ2 strict band, the NSGA-004 certified DTLZ7
 reference at full `n_per_interval` resolution, and writes
-`target/vv001_slow_report.json`. The slow binary also hosts the ignored offline
-entry point `regenerate_baseline_quality_fixture`, which recomputes the
-committed baseline fixture (sensitivity ledger included) byte-for-byte from the
-generator; it is never part of any lane.
+`target/vv001_slow_report.json`. The slow binary contains only verification.
+The former ignored `regenerate_baseline_quality_fixture` test has been removed:
+it was selected by the broad `--ignored` command and could overwrite the very
+reference being verified. No fixture generator is compiled into test support.
+
+Workspace-wide ignored verification is also fixture-read-only. Inventory before
+execution:
+
+```text
+cargo test --locked --offline --workspace -- --ignored --list
+cargo test --locked --offline --workspace -- --ignored
+```
+
+All commands above read committed numerical references. Reports may be written
+under `target/`; fixtures, oracles and goldens must remain byte-identical.
+
+### Separate draft regeneration (never verification)
+
+From the repository root, choose a **new** directory under the system temporary
+directory, outside the repository, and pass it explicitly:
+
+```powershell
+python scripts/oracles/regenerate_baseline_quality.py --output "$env:TEMP/mamut-vv001-draft"
+```
+
+This is the supported provenance entrypoint. It runs the implicit Cargo example
+`baseline_quality_draft` with locked/offline dependencies. The example only
+emits computed JSON to stdout; no Rust test calls it or writes a reference.
+The Python wrapper creates `baseline_quality.json` and `provenance.json` in the
+new temporary directory, refusing repository destinations and existing drafts.
+No manifest or dependency changes are needed.
+
+The bundle is `DRAFT_REQUIRES_HUMAN_REVIEW`, never a verification reference. It
+records inputs and seeds, current Python/Cargo/Rust versions, exact command,
+HEAD/tree/branch/dirty state and raw content identity (including untracked
+source), raw fixture/input digests and the actual draft artifact digest. It
+rejects a source change during generation. Historical pymoo/DEAP attribution
+and the original VV-001 sensitivity ledger are explicitly historical; neither
+Python oracles nor mutation experiments are re-executed by this Rust generator.
+The registry rows use the existing comparison policy below; the provenance
+artifact/input/source digests always describe actual raw bytes.
+
+Generation can demonstrate recomputability/provenance only. It provides no new
+mathematical certification and cannot make a failing verification pass. Any
+future adoption requires separate human review of outputs and provenance; this
+ticket adopts nothing. Independent Python oracle generation follows the same
+draft-only separation in [`scripts/oracles/README.md`](../../scripts/oracles/README.md).
 
 ## Reports
 

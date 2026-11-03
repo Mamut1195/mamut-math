@@ -17,14 +17,15 @@ Independent oracles used (see provenance.module_versions):
     ``mutPolynomialBounded`` driven by an explicit scripted uniform stream
 
 Run:
-    python scripts/oracles/component_oracle.py
+    python scripts/oracles/component_oracle.py --output <new-temp-directory>
 
 Output:
-    crates/mamut-nsga3/tests/fixtures/conformance/component_oracle.json
+    New temporary draft bundle only; human review required before future adoption.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -33,6 +34,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import oracle_common as oc  # noqa: E402
+import draft_output as draft  # noqa: E402
 
 import deap.base  # noqa: E402
 import deap.tools as tools  # noqa: E402
@@ -44,15 +46,7 @@ from pymoo.util.normalization import (  # noqa: E402
 )
 from pymoo.util.ref_dirs import get_reference_directions  # noqa: E402
 
-FIXTURE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "crates",
-    "mamut-nsga3",
-    "tests",
-    "fixtures",
-    "conformance",
-    "component_oracle.json",
-)
+FIXTURE_NAME = "component_oracle.json"
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +363,8 @@ def polynomial_mutation_case():
 
 
 def main() -> int:
+    output = draft.output_directory()
+    source = draft.source_identity()
     payload = {
         "schema_version": 1,
         "fixture_name": "nsga3_component_conformance",
@@ -381,8 +377,11 @@ def main() -> int:
         "sbx_crossover": sbx_case(),
         "polynomial_mutation": polynomial_mutation_case(),
     }
-    oc.write_json(FIXTURE, payload)
-    print(f"wrote {FIXTURE}")
+    draft.write_draft(
+        output, FIXTURE_NAME, (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode(), source,
+        inputs={"seed_policy": "fixed matrices and scripted uniforms; see payload and source", "scripted_uniforms": {"sbx": SBX_OURS_UNIFORMS, "polynomial_mutation": POLY_UNIFORMS}},
+        tools=oc.module_versions(), historical_attribution={},
+    )
     return 0
 
 

@@ -1,7 +1,7 @@
 """Shared helpers for the offline NSGA-III conformance oracles.
 
 OFFLINE TEST TOOLING ONLY. This module is never imported by production Rust;
-it exists to generate committed JSON fixtures and their provenance. It is
+it exists to compute draft JSON artifacts and their provenance. It is
 intentionally dependency-light: numpy + the installed pymoo/deap.
 
 All reference values produced here trace to one of:
@@ -15,7 +15,6 @@ cannot be circular.
 from __future__ import annotations
 
 import datetime
-import json
 import os
 import sys
 
@@ -65,14 +64,6 @@ def provenance(script_name: str) -> dict:
         "evidence_class": "independent-oracle",
         "mamut_crate_used": False,
     }
-
-
-def write_json(path: str, payload: dict) -> None:
-    """Write a fixture as UTF-8 JSON with stable key order and indent."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, sort_keys=True)
-        handle.write("\n")
 
 
 # ---------------------------------------------------------------------------
